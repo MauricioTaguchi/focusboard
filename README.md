@@ -1,97 +1,73 @@
 # FocusBoard
 
-Aplicação desktop desenvolvida em **Java Swing** para gerenciamento de tarefas.
+Gerenciador desktop de tarefas em Java Swing, offline-first, com busca, filtros, persistência local e importação/exportação CSV.
 
-O projeto permite criar, concluir, excluir, buscar e filtrar tarefas, mantendo os dados salvos localmente.
+[![CI](https://github.com/MauricioTaguchi/focusboard/actions/workflows/ci.yml/badge.svg)](https://github.com/MauricioTaguchi/focusboard/actions/workflows/ci.yml)
 
-Este projeto demonstra conhecimentos em **Java, interface gráfica, persistência local, organização com Maven e estruturação de código orientada a objetos**.
-
-## Objetivo do projeto
-
-O objetivo do FocusBoard é criar uma aplicação simples e funcional para organização de tarefas diárias, com uma interface limpa e recursos úteis para produtividade.
-
-Além da funcionalidade, o projeto foi desenvolvido para demonstrar boas práticas de organização de código em uma aplicação desktop Java.
+![Prévia do FocusBoard](docs/preview.svg)
 
 ## Funcionalidades
 
-- Cadastro de tarefas
-- Marcação de tarefas como concluídas
-- Exclusão de tarefas
-- Busca por título ou prioridade
-- Filtro por todas, ativas ou concluídas
-- Limpeza de tarefas concluídas
-- Contadores de tarefas totais, ativas e concluídas
-- Persistência automática dos dados localmente
+- criar, concluir e excluir tarefas;
+- filtrar por ativas/concluídas e buscar por título ou prioridade;
+- visualizar contadores em tempo real;
+- salvar automaticamente em UTF-8 por troca atômica de arquivo;
+- importar e exportar CSV, incluindo títulos com vírgulas e aspas;
+- funcionar totalmente offline, sem conta e sem telemetria.
 
-## Tecnologias utilizadas
+## Decisões técnicas
 
-- Java 17
-- Java Swing
-- Maven
-- GitHub Actions
-
-## Estrutura do projeto
-
-```text
-src/main/java/com/example/focusboard/
-├── FocusBoardApp.java          # Janela principal e composição da interface
-├── Task.java                   # Modelo de domínio da tarefa
-├── Priority.java               # Enum de prioridade
-├── FilterMode.java             # Enum de filtros
-├── TaskTableModel.java         # Modelo da tabela e lógica de filtros
-├── TaskRepository.java         # Persistência local
-└── SimpleDocumentListener.java # Listener para busca em tempo real
+```mermaid
+flowchart LR
+    UI[Java Swing UI] --> Model[TaskTableModel]
+    Model --> Domain[Task + Priority]
+    Model --> Repo[TaskRepository]
+    Repo --> Local[(tasks.tsv)]
+    UI --> CSV[TaskCsvService]
 ```
 
-## Como executar o projeto
+O `TaskTableModel` concentra filtros e estado visível; o repositório grava primeiro em um arquivo temporário e então substitui o arquivo definitivo. Essa estratégia reduz o risco de corrupção caso o processo seja interrompido durante a escrita.
 
-### Requisitos
+## Executar
 
-- Java 17 ou superior
-- Maven 3.8 ou superior
-
-### Executar com Maven
+Requer Java 17.
 
 ```bash
 mvn clean package
-mvn exec:java
-```
-
-### Executar o arquivo JAR
-
-```bash
 java -jar target/focusboard-1.0.0.jar
 ```
 
-### Executar sem Maven
+Durante desenvolvimento:
 
 ```bash
-mkdir -p out
-javac -d out src/main/java/com/example/focusboard/*.java
-java -cp out com.example.focusboard.FocusBoardApp
+mvn exec:java
 ```
 
-## O que este projeto demonstra
+Os dados ficam em `%USERPROFILE%\.focusboard\tasks.tsv` no Windows ou `~/.focusboard/tasks.tsv` em Linux/macOS.
 
-- Desenvolvimento de aplicação desktop com Java Swing
-- Programação orientada a objetos
-- Manipulação de eventos de interface
-- Uso de tabelas com JTable
-- Separação entre interface, modelo, filtros e persistência
-- Persistência local com Java NIO
-- Organização de projeto com Maven
-- Configuração de CI com GitHub Actions
+## Testes
 
-## Possíveis melhorias
+```bash
+mvn verify
+```
 
-- Adicionar datas de vencimento
-- Criar ordenação por prioridade e data
-- Adicionar temas claro e escuro
-- Implementar testes unitários
-- Adicionar exportação para CSV
-- Criar empacotamento executável para Windows
+A suíte cobre domínio da tabela, busca/filtros, persistência Unicode e round-trip CSV. O GitHub Actions publica o JAR como artefato; tags `v*` geram uma Release automaticamente.
+
+## Estrutura
+
+```text
+src/main/java/com/example/focusboard/
+├── FocusBoardApp.java
+├── Task.java
+├── TaskTableModel.java
+├── TaskRepository.java
+└── TaskCsvService.java
+```
+
+## Roadmap consciente
+
+Datas de vencimento, ordenação configurável e instalador nativo são próximas evoluções úteis. Sincronização em nuvem foi deixada fora do escopo para preservar a proposta offline-first e a privacidade local.
 
 ## Autor
 
-Maurício Ryo Toita Taguchi  
-GitHub: [MauricioTaguchi](https://github.com/MauricioTaguchi)
+**Mauricio Taguchi** · [LinkedIn](https://www.linkedin.com/in/mauriciotaguchi/) · [GitHub](https://github.com/MauricioTaguchi)
