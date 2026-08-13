@@ -18,6 +18,7 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JFrame;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -40,6 +41,7 @@ public class FocusBoardApp extends JFrame {
     private static final Color PRIMARY = new Color(37, 99, 235);
 
     private final TaskRepository repository = new TaskRepository();
+    private final TaskCsvService csvService = new TaskCsvService();
     private final TaskTableModel tableModel = new TaskTableModel();
     private final JTable taskTable = new JTable(tableModel);
     private final JTextField titleField = new JTextField();
@@ -148,6 +150,14 @@ public class FocusBoardApp extends JFrame {
         JButton clearCompletedButton = createSecondaryButton("Clear Completed");
         clearCompletedButton.addActionListener(this::clearCompletedTasks);
         addFormRow(form, clearCompletedButton, gbc);
+
+        JButton importButton = createSecondaryButton("Import CSV");
+        importButton.addActionListener(this::importCsv);
+        addFormRow(form, importButton, gbc);
+
+        JButton exportButton = createSecondaryButton("Export CSV");
+        exportButton.addActionListener(this::exportCsv);
+        addFormRow(form, exportButton, gbc);
 
         JButton deleteButton = createDangerButton("Delete Selected");
         deleteButton.addActionListener(this::deleteSelectedTask);
@@ -359,6 +369,35 @@ public class FocusBoardApp extends JFrame {
         }
 
         tableModel.deleteTask(row);
+    }
+
+    private void importCsv(ActionEvent event) {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            List<Task> imported = csvService.importTasks(chooser.getSelectedFile().toPath());
+            tableModel.replaceTasks(imported);
+            persistTasks(imported.size() + " tasks imported");
+            refreshStats();
+        } catch (IOException | IllegalArgumentException exception) {
+            JOptionPane.showMessageDialog(this, exception.getMessage(), "Import failed", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void exportCsv(ActionEvent event) {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setSelectedFile(new java.io.File("focusboard-tasks.csv"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+            return;
+        }
+        try {
+            csvService.exportTasks(chooser.getSelectedFile().toPath(), tableModel.getAllTasks());
+            statusLabel.setText("Tasks exported");
+        } catch (IOException exception) {
+            JOptionPane.showMessageDialog(this, exception.getMessage(), "Export failed", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void refreshStats() {
