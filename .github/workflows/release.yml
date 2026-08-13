@@ -15,6 +15,6 @@ jobs:
           java-version: "17"
           cache: maven
       - run: mvn --batch-mode package
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: target/focusboard-*.jar
