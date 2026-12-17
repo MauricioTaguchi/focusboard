@@ -3,14 +3,16 @@ package com.example.focusboard;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
-import java.util.Optional;
 
 final class TaskRepository {
     private static final String APP_DIRECTORY = ".focusboard";
@@ -27,16 +29,23 @@ final class TaskRepository {
     }
 
     List<Task> load() throws IOException {
-        if (!Files.exists(storagePath)) {
-            return List.of();
-        }
-
         List<Task> tasks = new ArrayList<>();
         try (BufferedReader reader = Files.newBufferedReader(storagePath, StandardCharsets.UTF_8)) {
             String line;
+            int number = 0;
             while ((line = reader.readLine()) != null) {
-                parseLine(line).ifPresent(tasks::add);
+                number++;
+                if (line.isBlank()) {
+                    continue;
+                }
+                try {
+                    tasks.add(parseLine(line));
+                } catch (IllegalArgumentException | CharacterCodingException exception) {
+                    throw new IOException("Invalid task on line " + number + " of " + storagePath, exception);
+                }
             }
+        } catch (NoSuchFileException missing) {
+            return List.of();
         }
         return tasks;
     }
@@ -62,33 +71,20 @@ final class TaskRepository {
         }
     }
 
-    private Optional<Task> parseLine(String line) {
-        if (line == null || line.isBlank()) {
-            return Optional.empty();
-        }
-
+    private Task parseLine(String line) throws CharacterCodingException {
         String[] parts = line.split("\t", 3);
         if (parts.length != 3) {
-            return Optional.empty();
+            throw new IllegalArgumentException("Expected three task fields.");
         }
-
-        try {
-            Priority priority = Priority.valueOf(parts[0]);
-            boolean completed = Boolean.parseBoolean(parts[1]);
-            Task task = new Task(decode(parts[2]), priority);
-            task.setCompleted(completed);
-            return Optional.of(task);
-        } catch (IllegalArgumentException exception) {
-            return Optional.empty();
-        }
+        return Task.fromFields(decode(parts[2]), parts[0], parts[1]);
     }
 
     private String encode(String value) {
         return Base64.getUrlEncoder().encodeToString(value.getBytes(StandardCharsets.UTF_8));
     }
 
-    private String decode(String value) {
+    private String decode(String value) throws CharacterCodingException {
         byte[] decoded = Base64.getUrlDecoder().decode(value);
-        return new String(decoded, StandardCharsets.UTF_8);
+        return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(decoded)).toString();
     }
 }

@@ -1,5 +1,6 @@
 package com.example.focusboard;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -8,10 +9,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class TaskCsvService {
+    private static final List<String> HEADER = List.of("title", "priority", "completed");
 
     void exportTasks(Path destination, List<Task> tasks) throws IOException {
         List<String> lines = new ArrayList<>();
-        lines.add("title,priority,completed");
+        lines.add(String.join(",", HEADER));
         for (Task task : tasks) {
             lines.add(csv(task.getTitle()) + "," + task.getPriority().name() + "," + task.isCompleted());
         }
@@ -19,43 +21,73 @@ final class TaskCsvService {
     }
 
     List<Task> importTasks(Path source) throws IOException {
-        List<String> lines = Files.readAllLines(source, StandardCharsets.UTF_8);
         List<Task> tasks = new ArrayList<>();
-        for (int index = 1; index < lines.size(); index++) {
-            List<String> columns = parseCsvLine(lines.get(index));
-            if (columns.size() != 3) {
-                throw new IllegalArgumentException("Invalid CSV at line " + (index + 1));
+        try (BufferedReader reader = Files.newBufferedReader(source, StandardCharsets.UTF_8)) {
+            String header = reader.readLine();
+            if (header == null || !parseCsvLine(header.replaceFirst("^\uFEFF", ""), 1).equals(HEADER)) {
+                throw new IllegalArgumentException("Expected title,priority,completed on line 1.");
             }
-            Task task = new Task(columns.get(0), Priority.valueOf(columns.get(1).toUpperCase()));
-            task.setCompleted(Boolean.parseBoolean(columns.get(2)));
-            tasks.add(task);
+
+            String line;
+            int number = 1;
+            while ((line = reader.readLine()) != null) {
+                number++;
+                List<String> columns = parseCsvLine(line, number);
+                if (columns.size() != HEADER.size()) {
+                    throw invalidRow(number, "Expected three columns.");
+                }
+                try {
+                    tasks.add(Task.fromFields(columns.get(0), columns.get(1), columns.get(2)));
+                } catch (IllegalArgumentException exception) {
+                    throw invalidRow(number, exception.getMessage());
+                }
+            }
         }
         return tasks;
+    }
+
+    private IllegalArgumentException invalidRow(int number, String reason) {
+        return new IllegalArgumentException("Invalid CSV at line " + number + ". " + reason);
     }
 
     private String csv(String value) {
         return "\"" + value.replace("\"", "\"\"") + "\"";
     }
 
-    private List<String> parseCsvLine(String line) {
+    private List<String> parseCsvLine(String line, int number) {
         List<String> values = new ArrayList<>();
         StringBuilder value = new StringBuilder();
         boolean quoted = false;
+        boolean closedQuote = false;
         for (int index = 0; index < line.length(); index++) {
             char current = line.charAt(index);
-            if (current == '"') {
-                if (quoted && index + 1 < line.length() && line.charAt(index + 1) == '"') {
+            if (quoted) {
+                if (current != '"') {
+                    value.append(current);
+                } else if (index + 1 < line.length() && line.charAt(index + 1) == '"') {
                     value.append('"');
                     index++;
                 } else {
-                    quoted = !quoted;
+                    quoted = false;
+                    closedQuote = true;
                 }
-            } else if (current == ',' && !quoted) {
+            } else if (current == ',') {
                 values.add(value.toString());
                 value.setLength(0);
+                closedQuote = false;
+            } else if (closedQuote) {
+                throw invalidRow(number, "Expected a comma after the closing quote.");
+            } else if (current == '"') {
+                if (!value.isEmpty()) {
+                    throw invalidRow(number, "Unexpected quote in an unquoted field.");
+                }
+                quoted = true;
             } else {
                 value.append(current);
             }
+        }
+        if (quoted) {
+            throw invalidRow(number, "Missing closing quote.");
         }
         values.add(value.toString());
         return values;

@@ -1,5 +1,6 @@
 package com.example.focusboard;
 
+import java.util.Locale;
 import java.util.Objects;
 
 public final class Task {
@@ -13,6 +14,22 @@ public final class Task {
         }
         this.title = title.trim();
         this.priority = Objects.requireNonNull(priority, "priority");
+    }
+
+    static Task fromFields(String title, String priority, String completed) {
+        Priority level;
+        try {
+            level = Priority.valueOf(priority.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new IllegalArgumentException("Priority must be LOW, MEDIUM or HIGH.", exception);
+        }
+        Task task = new Task(title, level);
+        task.setCompleted(switch (completed.trim().toLowerCase(Locale.ROOT)) {
+            case "true" -> true;
+            case "false" -> false;
+            default -> throw new IllegalArgumentException("Completed must be true or false.");
+        });
+        return task;
     }
 
     public String getTitle() {

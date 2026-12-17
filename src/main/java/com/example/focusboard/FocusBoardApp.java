@@ -53,18 +53,25 @@ public class FocusBoardApp extends JFrame {
     private final JLabel completedLabel = new JLabel("0 completed");
     private final JLabel statusLabel = new JLabel("Ready");
 
-    public FocusBoardApp() {
+    public FocusBoardApp() throws IOException {
         super("FocusBoard");
         configureLookAndFeel();
         configureFrame();
         setContentPane(createContent());
         configureInteractions();
-        loadInitialTasks();
+        tableModel.replaceTasks(repository.load());
+        statusLabel.setText(tableModel.getTotalCount() == 0 ? "Add a task or import a CSV" : "Loaded saved tasks");
         refreshStats();
     }
 
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new FocusBoardApp().setVisible(true));
+        SwingUtilities.invokeLater(() -> {
+            try {
+                new FocusBoardApp().setVisible(true);
+            } catch (IOException exception) {
+                JOptionPane.showMessageDialog(null, exception.getMessage(), "Cannot load tasks", JOptionPane.ERROR_MESSAGE);
+            }
+        });
     }
 
     private void configureFrame() {
@@ -93,7 +100,7 @@ public class FocusBoardApp extends JFrame {
         title.setFont(new Font("Segoe UI", Font.BOLD, 30));
         title.setForeground(TEXT);
 
-        JLabel subtitle = new JLabel("A focused desktop task board built with Java Swing.");
+        JLabel subtitle = new JLabel("Search by title or priority. Double-click a task to change its status.");
         subtitle.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         subtitle.setForeground(MUTED_TEXT);
 
@@ -378,8 +385,18 @@ public class FocusBoardApp extends JFrame {
         }
         try {
             List<Task> imported = csvService.importTasks(chooser.getSelectedFile().toPath());
+            int current = tableModel.getTotalCount();
+            if (current > 0) {
+                String prompt = "Replace the entire list, including hidden tasks?\n"
+                        + "Current list: " + current + "     CSV: " + imported.size();
+                if (JOptionPane.showConfirmDialog(this, prompt, "Replace tasks",
+                        JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+                    return;
+                }
+            }
+            repository.save(imported);
             tableModel.replaceTasks(imported);
-            persistTasks(imported.size() + " tasks imported");
+            statusLabel.setText(imported.size() + " tasks imported");
             refreshStats();
         } catch (IOException | IllegalArgumentException exception) {
             JOptionPane.showMessageDialog(this, exception.getMessage(), "Import failed", JOptionPane.ERROR_MESSAGE);
@@ -408,30 +425,6 @@ public class FocusBoardApp extends JFrame {
         totalLabel.setText(total + " total");
         activeLabel.setText(active + " active");
         completedLabel.setText(completed + " completed");
-    }
-
-    private void loadInitialTasks() {
-        try {
-            List<Task> savedTasks = repository.load();
-            if (savedTasks.isEmpty()) {
-                tableModel.replaceTasks(sampleTasks());
-                persistTasks("Sample tasks loaded");
-            } else {
-                tableModel.replaceTasks(savedTasks);
-                statusLabel.setText("Loaded saved tasks");
-            }
-        } catch (IOException exception) {
-            tableModel.replaceTasks(sampleTasks());
-            statusLabel.setText("Started with sample tasks");
-        }
-    }
-
-    private List<Task> sampleTasks() {
-        return List.of(
-                new Task("Design the project README", Priority.HIGH),
-                new Task("Create the Swing layout", Priority.MEDIUM),
-                new Task("Prepare the GitHub repository", Priority.LOW)
-        );
     }
 
     private void persistTasks(String successMessage) {
