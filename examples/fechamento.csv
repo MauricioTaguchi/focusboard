@@ -1,0 +1,4 @@
+title,priority,completed
+"Conferir os dois depósitos de R$ 240",HIGH,false
+"Revisar a coluna ""vencimento""",MEDIUM,false
+"Separar notas, recibos e extratos",LOW,true

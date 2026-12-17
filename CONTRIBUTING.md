@@ -1,24 +1,23 @@
-# Contributing
+# Contributing to FocusBoard
 
-Thank you for your interest in improving FocusBoard.
+Run `mvn clean verify` with JDK 17 or newer and Maven 3.9. The tests run without a display. To try a change in Swing, run `java -jar target/focusboard-1.0.0.jar`.
 
-## Development Workflow
+## Check a change without touching your tasks
 
-1. Fork the repository.
-2. Create a feature branch.
-3. Make a focused change.
-4. Run the project locally.
-5. Open a pull request with a clear description.
-
-## Code Style
-
-- Use clear names for classes, methods, and variables.
-- Keep UI logic, model logic, and persistence logic separated.
-- Prefer small, readable methods over large blocks of code.
-- Keep user-facing text in English.
-
-## Local Build
+Launch the packaged app with a separate home directory. The command below stores test tasks under `target/manual-check/.focusboard`. The next `mvn clean` removes them.
 
 ```bash
-mvn clean package
+java -Duser.home=target/manual-check -jar target/focusboard-1.0.0.jar
 ```
+
+Use [the sample CSV](examples/fechamento.csv) to try the following cases.
+
+- Select **Active**, search for `high` and check the remaining row. It should disappear from the view while the total stays at three.
+- Import the same file again and cancel the replacement. Close and reopen the app with the same home directory. The status change should still be there.
+- Clear the entire list and reopen the app. The list should stay empty.
+
+## Before opening a pull request
+
+Keep Swing labels and messages in English. Put filtering changes in `TaskTableModel`, CSV parsing in `TaskCsvService` and local storage changes in `TaskRepository`. Add a regression test for the case you fixed under [src/test](src/test/java/com/example/focusboard). Use JUnit’s `@TempDir` for file tests.
+
+Describe the input, what happened and what should happen after the change. For a layout change, include a screenshot with sample data and the operating system you used.

@@ -2,6 +2,8 @@ package com.example.focusboard;
 
 import org.junit.jupiter.api.Test;
 
+import javax.swing.event.TableModelEvent;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -38,5 +40,28 @@ class TaskTableModelTest {
         assertThat(model.clearCompleted()).isEqualTo(1);
         model.deleteTask(0);
         assertThat(model.getTotalCount()).isZero();
+    }
+
+    @Test
+    void checkingAFilteredRowRemovesThatRowFromTheViewOnly() {
+        TaskTableModel model = new TaskTableModel();
+        model.addTask(new Task("First", Priority.HIGH));
+        model.addTask(new Task("Second", Priority.LOW));
+        model.setFilter(FilterMode.ACTIVE);
+        List<TableModelEvent> events = new ArrayList<>();
+        model.addTableModelListener(events::add);
+
+        model.setValueAt(true, 0, 0);
+
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.getType()).isEqualTo(TableModelEvent.DELETE);
+            assertThat(event.getFirstRow()).isZero();
+            assertThat(event.getLastRow()).isZero();
+        });
+        assertThat(model.getRowCount()).isOne();
+        assertThat(model.getValueAt(0, 1)).isEqualTo("Second");
+        assertThat(model.getTotalCount()).isEqualTo(2);
+        model.setFilter(FilterMode.COMPLETED);
+        assertThat(model.getValueAt(0, 1)).isEqualTo("First");
     }
 }

@@ -56,9 +56,19 @@ public final class TaskTableModel extends AbstractTableModel {
             return;
         }
 
-        Task task = getVisibleTasks().get(rowIndex);
-        task.setCompleted(Boolean.TRUE.equals(value));
-        fireTableRowsUpdated(rowIndex, rowIndex);
+        setCompleted(rowIndex, getVisibleTasks().get(rowIndex), Boolean.TRUE.equals(value));
+    }
+
+    private void setCompleted(int rowIndex, Task task, boolean completed) {
+        if (completed == task.isCompleted()) {
+            return;
+        }
+        task.setCompleted(completed);
+        if (matchesFilter(task)) {
+            fireTableRowsUpdated(rowIndex, rowIndex);
+        } else {
+            fireTableRowsDeleted(rowIndex, rowIndex);
+        }
         notifyTasksChanged();
     }
 
@@ -70,9 +80,7 @@ public final class TaskTableModel extends AbstractTableModel {
 
     public void toggleComplete(int visibleRow) {
         Task task = getVisibleTasks().get(visibleRow);
-        task.toggleCompleted();
-        fireTableDataChanged();
-        notifyTasksChanged();
+        setCompleted(visibleRow, task, !task.isCompleted());
     }
 
     public void deleteTask(int visibleRow) {

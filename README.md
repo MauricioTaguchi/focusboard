@@ -1,73 +1,44 @@
 # FocusBoard
 
-Gerenciador desktop de tarefas em Java Swing, offline-first, com busca, filtros, persistência local e importação/exportação CSV.
+Criei o FocusBoard em Java Swing para organizar tarefas por prioridade sem depender de uma conta ou de conexão com a internet. A lista fica no computador. Para trabalhar com ela em uma planilha, basta exportar o CSV.
 
-[![CI](https://github.com/MauricioTaguchi/focusboard/actions/workflows/ci.yml/badge.svg)](https://github.com/MauricioTaguchi/focusboard/actions/workflows/ci.yml)
+[Ver a última execução dos testes](https://github.com/MauricioTaguchi/focusboard/actions/workflows/ci.yml) · [Ver um CSV de exemplo](examples/fechamento.csv)
 
-![Prévia do FocusBoard](docs/preview.svg)
+## Como executar
 
-## Funcionalidades
-
-- criar, concluir e excluir tarefas;
-- filtrar por ativas/concluídas e buscar por título ou prioridade;
-- visualizar contadores em tempo real;
-- salvar automaticamente em UTF-8 por troca atômica de arquivo;
-- importar e exportar CSV, incluindo títulos com vírgulas e aspas;
-- funcionar totalmente offline, sem conta e sem telemetria.
-
-## Decisões técnicas
-
-```mermaid
-flowchart LR
-    UI[Java Swing UI] --> Model[TaskTableModel]
-    Model --> Domain[Task + Priority]
-    Model --> Repo[TaskRepository]
-    Repo --> Local[(tasks.tsv)]
-    UI --> CSV[TaskCsvService]
-```
-
-O `TaskTableModel` concentra filtros e estado visível; o repositório grava primeiro em um arquivo temporário e então substitui o arquivo definitivo. Essa estratégia reduz o risco de corrupção caso o processo seja interrompido durante a escrita.
-
-## Executar
-
-Requer Java 17.
+Use o JDK 17 ou superior, Maven 3.9 e um ambiente com interface gráfica. Na pasta do projeto, execute os comandos abaixo. O Maven baixa as dependências na primeira compilação.
 
 ```bash
-mvn clean package
+mvn clean verify
 java -jar target/focusboard-1.0.0.jar
 ```
 
-Durante desenvolvimento:
+Para abrir a aplicação durante o desenvolvimento, use `mvn compile exec:java`.
 
-```bash
-mvn exec:java
-```
+## Experimente com três tarefas
 
-Os dados ficam em `%USERPROFILE%\.focusboard\tasks.tsv` no Windows ou `~/.focusboard/tasks.tsv` em Linux/macOS.
+Preparei um [exemplo de fechamento mensal](examples/fechamento.csv) com dados fictícios. Se você já tem tarefas cadastradas, use **Export CSV** para guardar uma cópia antes de importar. A importação substitui a lista inteira, inclusive as tarefas ocultas pelos filtros.
+
+1. Clique em **Import CSV** e escolha `examples/fechamento.csv`. A lista terá duas tarefas abertas e uma concluída.
+2. Selecione **Active** e procure por `high`. A única tarefa visível será a conferência de dois depósitos de R$ 240.
+3. Marque **Done**. A tarefa sai da lista de pendências. Mude para **Completed** e limpe a busca para ver as duas tarefas concluídas.
+
+Os contadores no rodapé e a exportação sempre consideram a lista completa. O botão **Clear Completed** também remove todas as concluídas, mesmo com a busca ativa.
+
+## Onde ficam os dados
+
+O FocusBoard salva a lista a cada alteração em `~/.focusboard/tasks.tsv` no Linux e macOS ou em `%USERPROFILE%\.focusboard\tasks.tsv` no Windows. O [repositório de tarefas](src/main/java/com/example/focusboard/TaskRepository.java) grava primeiro em um arquivo temporário e usa uma troca atômica quando o sistema de arquivos permite.
+
+Se uma linha estiver danificada, o aplicativo informa o erro ao abrir e preserva o arquivo. Faça uma cópia antes de tentar corrigi-lo. Para editar as tarefas em uma planilha, prefira o CSV exportado.
+
+## Como preparar um CSV
+
+Salve em UTF-8, com vírgula como separador e o cabeçalho `title,priority,completed`. Cada tarefa ocupa uma linha. Use `LOW`, `MEDIUM` ou `HIGH` para a prioridade e `true` ou `false` para a conclusão. Coloque títulos com vírgulas entre aspas duplas e duplique as aspas que fazem parte do texto.
+
+O [leitor de CSV](src/main/java/com/example/focusboard/TaskCsvService.java) valida todas as linhas antes de substituir a lista. Se a coluna `completed` contiver `sim`, por exemplo, o aplicativo interrompe a importação e indica a linha a corrigir. Isso evita que uma tarefa concluída volte a aparecer como pendente por engano.
 
 ## Testes
 
-```bash
-mvn verify
-```
+Execute `mvn test` para conferir a importação, a gravação e as mudanças de estado da tabela. Os [testes](src/test/java/com/example/focusboard) usam arquivos temporários e dispensam interface gráfica. O relatório de cobertura fica em `target/site/jacoco/index.html`.
 
-A suíte cobre domínio da tabela, busca/filtros, persistência Unicode e round-trip CSV. O GitHub Actions publica o JAR como artefato; tags `v*` geram uma Release automaticamente.
-
-## Estrutura
-
-```text
-src/main/java/com/example/focusboard/
-├── FocusBoardApp.java
-├── Task.java
-├── TaskTableModel.java
-├── TaskRepository.java
-└── TaskCsvService.java
-```
-
-## Roadmap consciente
-
-Datas de vencimento, ordenação configurável e instalador nativo são próximas evoluções úteis. Sincronização em nuvem foi deixada fora do escopo para preservar a proposta offline-first e a privacidade local.
-
-## Autor
-
-**Mauricio Taguchi** · [LinkedIn](https://www.linkedin.com/in/mauriciotaguchi/) · [GitHub](https://github.com/MauricioTaguchi)
+[Maurício Taguchi](https://github.com/MauricioTaguchi) · [LinkedIn](https://www.linkedin.com/in/mauriciotaguchi/) · [Licença MIT](LICENSE)
