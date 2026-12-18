@@ -9,22 +9,42 @@ public final class Task {
     private boolean completed;
 
     public Task(String title, Priority priority) {
-        if (title == null || title.isBlank()) {
+        String normalized = title == null ? "" : title.strip();
+        if (normalized.isEmpty() || normalized.codePoints().allMatch(Character::isSpaceChar)) {
             throw new IllegalArgumentException("Task title cannot be empty.");
         }
-        this.title = title.trim();
+        // Quoted CSV titles may contain tabs and line breaks.
+        if (title.codePoints().anyMatch(Task::invalidCharacter)) {
+            throw new IllegalArgumentException("Task title contains an invalid character.");
+        }
+        this.title = normalized;
         this.priority = Objects.requireNonNull(priority, "priority");
+    }
+
+    private static boolean invalidCharacter(int codePoint) {
+        return Character.getType(codePoint) == Character.SURROGATE
+                || Character.isISOControl(codePoint) && codePoint != '\t' && codePoint != '\r' && codePoint != '\n';
+    }
+
+    private Task(Task original) {
+        title = original.title;
+        priority = original.priority;
+        completed = original.completed;
+    }
+
+    Task copy() {
+        return new Task(this);
     }
 
     static Task fromFields(String title, String priority, String completed) {
         Priority level;
         try {
-            level = Priority.valueOf(priority.trim().toUpperCase(Locale.ROOT));
+            level = Priority.valueOf(priority.strip().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException("Priority must be LOW, MEDIUM or HIGH.", exception);
         }
         Task task = new Task(title, level);
-        task.setCompleted(switch (completed.trim().toLowerCase(Locale.ROOT)) {
+        task.setCompleted(switch (completed.strip().toLowerCase(Locale.ROOT)) {
             case "true" -> true;
             case "false" -> false;
             default -> throw new IllegalArgumentException("Completed must be true or false.");

@@ -2,6 +2,8 @@ package com.example.focusboard;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
@@ -19,6 +21,40 @@ class BoardSessionTest {
 
     private Task task(String title) {
         return new Task(title, Priority.MEDIUM);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\u0000", "\u001b", " \u0000 ", "\u2003", "\u00A0", "A\u001bB", "\u007f", "Title\u0000"})
+    void invalidImportedTitleCannotReplaceAnExistingBoard(String title) throws IOException {
+        var board = directory.resolve("tasks.tsv");
+        var model = new TaskTableModel();
+        var session = new BoardSession(new TaskRepository(board), model);
+        session.importTasks(List.of(task("Keep me")));
+        byte[] original = Files.readAllBytes(board);
+        Path file = directory.resolve("incoming.csv");
+        Files.writeString(file, "title,priority,completed\nValid,HIGH,false\n\"" + title + "\",LOW,false\n");
+
+        assertThatThrownBy(() -> session.importTasks(new TaskCsvService().importTasks(file)))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("line 3");
+
+        assertThat(Files.readAllBytes(board)).isEqualTo(original);
+        assertThat(model.getAllTasks()).extracting(Task::getTitle).containsExactly("Keep me");
+        assertThat(new TaskRepository(board).load()).extracting(Task::getTitle).containsExactly("Keep me");
+    }
+
+    @Test
+    void normalizesBeforeSavingAndPreservesMultilineTitlesAfterRestart() throws IOException {
+        Path board = directory.resolve("tasks.tsv");
+        var session = new BoardSession(new TaskRepository(board), new TaskTableModel());
+        var first = task(" \u2003Revisar\tcontrole\n📊 mensal \u2003");
+        first.setCompleted(true);
+        session.importTasks(List.of(first, new Task("Next", Priority.LOW)));
+
+        var loaded = new TaskRepository(board).load();
+        assertThat(loaded).extracting(Task::getTitle).containsExactly("Revisar\tcontrole\n📊 mensal", "Next");
+        assertThat(loaded).extracting(Task::isCompleted).containsExactly(true, false);
+        assertThat(loaded).extracting(Task::getPriority).containsExactly(Priority.MEDIUM, Priority.LOW);
+        assertThatThrownBy(() -> task("\ud800")).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

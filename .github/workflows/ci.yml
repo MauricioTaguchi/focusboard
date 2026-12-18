@@ -17,7 +17,8 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
-      - run: mvn --batch-mode verify
+      - name: Verify storage, filters and Swing interactions
+        run: xvfb-run -a mvn --batch-mode -Djava.awt.headless=false verify
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: focusboard-jar

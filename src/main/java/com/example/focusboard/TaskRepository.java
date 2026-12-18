@@ -39,6 +39,12 @@ final class TaskRepository {
             lastRead = null;
             return List.of();
         }
+        List<Task> tasks = readTasks(content);
+        lastRead = content;
+        return tasks;
+    }
+
+    private List<Task> readTasks(byte[] content) throws IOException {
         List<Task> tasks = new ArrayList<>();
         try (var reader = new BufferedReader(new InputStreamReader(
                 new ByteArrayInputStream(content), StandardCharsets.UTF_8.newDecoder()))) {
@@ -56,7 +62,6 @@ final class TaskRepository {
                 }
             }
         }
-        lastRead = content;
         return tasks;
     }
 
@@ -87,10 +92,27 @@ final class TaskRepository {
                         .append(encode(task.getTitle())).append('\n');
             }
             byte[] content = rows.toString().getBytes(StandardCharsets.UTF_8);
+            verifyRoundTrip(tasks, content);
             TaskFiles.replace(storagePath, content);
             lastRead = content;
         } catch (OverlappingFileLockException busy) {
             throw new IOException("Another window is saving tasks. Please retry.", busy);
+        }
+    }
+
+    // Never replace a working board with a file the next session cannot read back.
+    private void verifyRoundTrip(List<Task> tasks, byte[] content) throws IOException {
+        List<Task> restored = readTasks(content);
+        if (restored.size() != tasks.size()) {
+            throw new IOException("The saved task count changed during validation.");
+        }
+        for (int row = 0; row < restored.size(); row++) {
+            Task original = tasks.get(row);
+            Task copy = restored.get(row);
+            if (!original.getTitle().equals(copy.getTitle()) || original.getPriority() != copy.getPriority()
+                    || original.isCompleted() != copy.isCompleted()) {
+                throw new IOException("Could not preserve task on line " + (row + 1) + ".");
+            }
         }
     }
 
