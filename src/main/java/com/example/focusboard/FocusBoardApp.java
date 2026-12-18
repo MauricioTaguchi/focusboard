@@ -431,6 +431,20 @@ public class FocusBoardApp extends JFrame {
     }
 
     private void exportCsv(ActionEvent event) {
+        List<Task> tasks = tableModel.getVisibleTasks();
+        int total = tableModel.getTotalCount();
+        if (tasks.size() < total) {
+            String[] choices = {"Visible tasks (" + tasks.size() + ")", "All tasks (" + total + ")", "Cancel"};
+            int choice = JOptionPane.showOptionDialog(this,
+                    "A filter or search is hiding some tasks. Which tasks should be exported?",
+                    "Choose tasks to export", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
+                    null, choices, choices[2]);
+            if (choice == 1) {
+                tasks = tableModel.getAllTasks();
+            } else if (choice != 0) {
+                return;
+            }
+        }
         JFileChooser chooser = new JFileChooser();
         chooser.setSelectedFile(new java.io.File("focusboard-tasks.csv"));
         if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
@@ -443,7 +457,7 @@ public class FocusBoardApp extends JFrame {
                     JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
                 return;
             }
-            csvService.exportTasks(destination, tableModel.getAllTasks());
+            csvService.exportTasks(destination, tasks);
             statusLabel.setText(session.hasUnsavedChanges() ? "CSV exported. Local save pending" : "Tasks exported");
         } catch (IOException exception) {
             JOptionPane.showMessageDialog(this, exception.getMessage(), "Export failed", JOptionPane.ERROR_MESSAGE);

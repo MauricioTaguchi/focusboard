@@ -23,11 +23,13 @@ Preparei um [exemplo de fechamento mensal](examples/fechamento.csv) com dados fi
 2. Selecione **Active** e procure por `high`. A única tarefa visível será a conferência de dois depósitos de R$ 240.
 3. Marque **Done**. A tarefa sai da lista de pendências. Mude para **Completed** e limpe a busca para ver as duas tarefas concluídas.
 
-Os contadores no rodapé e a exportação sempre consideram a lista completa. O botão **Clear Completed** também remove todas as concluídas, mesmo com a busca ativa.
+Os contadores no rodapé consideram a lista completa. Se houver tarefas ocultas por uma busca ou filtro, **Export CSV** pergunta se você quer salvar só as visíveis ou a lista toda. O botão **Clear Completed** também remove todas as concluídas, mesmo com a busca ativa.
 
 ## Onde ficam os dados
 
 O FocusBoard salva a lista a cada alteração em `~/.focusboard/tasks.tsv` no Linux e macOS ou em `%USERPROFILE%\.focusboard\tasks.tsv` no Windows. O [repositório de tarefas](src/main/java/com/example/focusboard/TaskRepository.java) grava primeiro em um arquivo temporário e usa uma troca atômica quando o sistema de arquivos permite.
+
+O aplicativo mantém a lista no computador. Qualquer pessoa com acesso aos arquivos da sua conta pode ler os títulos. Antes de compartilhar um CSV, confira as tarefas selecionadas. Excluir uma tarefa no aplicativo preserva as cópias já exportadas e os backups. Para remover a lista local inteira, feche todas as janelas e apague o arquivo `tasks.tsv`.
 
 Se aparecer **Unsaved changes**, mantenha a janela aberta. Passe o mouse sobre a mensagem para ver a causa. Use **Retry save** para tentar de novo ou **Export CSV** para guardar uma cópia. Se outra janela tiver gravado uma versão mais recente, exporte suas alterações para outro arquivo e compare as listas antes de importar. Só escolha **Discard and close** se puder descartar as alterações locais.
 

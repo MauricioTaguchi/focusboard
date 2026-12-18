@@ -140,7 +140,7 @@ public final class TaskTableModel extends AbstractTableModel {
         return new ArrayList<>(tasks);
     }
 
-    private List<Task> getVisibleTasks() {
+    List<Task> getVisibleTasks() {
         return tasks.stream()
                 .filter(this::matchesFilter)
                 .filter(this::matchesSearch)
