@@ -52,7 +52,8 @@ final class TaskRepository {
             int number = 0;
             while ((line = reader.readLine()) != null) {
                 number++;
-                if (line.isBlank()) {
+                // Tabs delimit a stored record even when all three fields are empty.
+                if (line.isBlank() && line.indexOf('\t') < 0) {
                     continue;
                 }
                 try {

@@ -557,6 +557,11 @@ public class FocusBoardApp extends JFrame {
     }
 
     private static final class TaskCellRenderer extends DefaultTableCellRenderer {
+        TaskCellRenderer() {
+            // Treat imported titles as plain text, including those starting with <html>.
+            putClientProperty("html.disable", Boolean.TRUE);
+        }
+
         @Override
         public Component getTableCellRendererComponent(
                 JTable table,
