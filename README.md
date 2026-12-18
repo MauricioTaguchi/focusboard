@@ -29,11 +29,15 @@ Os contadores no rodapé e a exportação sempre consideram a lista completa. O 
 
 O FocusBoard salva a lista a cada alteração em `~/.focusboard/tasks.tsv` no Linux e macOS ou em `%USERPROFILE%\.focusboard\tasks.tsv` no Windows. O [repositório de tarefas](src/main/java/com/example/focusboard/TaskRepository.java) grava primeiro em um arquivo temporário e usa uma troca atômica quando o sistema de arquivos permite.
 
+Se aparecer **Unsaved changes**, mantenha a janela aberta. Passe o mouse sobre a mensagem para ver a causa. Use **Retry save** para tentar de novo ou **Export CSV** para guardar uma cópia. Se outra janela tiver gravado uma versão mais recente, exporte suas alterações para outro arquivo e compare as listas antes de importar. Só escolha **Discard and close** se puder descartar as alterações locais.
+
 Se uma linha estiver danificada, o aplicativo informa o erro ao abrir e preserva o arquivo. Faça uma cópia antes de tentar corrigi-lo. Para editar as tarefas em uma planilha, prefira o CSV exportado.
 
 ## Como preparar um CSV
 
-Salve em UTF-8, com vírgula como separador e o cabeçalho `title,priority,completed`. Cada tarefa ocupa uma linha. Use `LOW`, `MEDIUM` ou `HIGH` para a prioridade e `true` ou `false` para a conclusão. Coloque títulos com vírgulas entre aspas duplas e duplique as aspas que fazem parte do texto.
+A exportação exige um arquivo com extensão `.csv` e pede confirmação para substituir uma cópia existente. O arquivo de trabalho `tasks.tsv` fica protegido.
+
+Salve em UTF-8, com vírgula como separador e o cabeçalho `title,priority,completed`. Use `LOW`, `MEDIUM` ou `HIGH` para a prioridade e `true` ou `false` para a conclusão. Coloque títulos com vírgulas ou quebras de linha entre aspas duplas e duplique as aspas que fazem parte do texto.
 
 O [leitor de CSV](src/main/java/com/example/focusboard/TaskCsvService.java) valida todas as linhas antes de substituir a lista. Se a coluna `completed` contiver `sim`, por exemplo, o aplicativo interrompe a importação e indica a linha a corrigir. Isso evita que uma tarefa concluída volte a aparecer como pendente por engano.
 
