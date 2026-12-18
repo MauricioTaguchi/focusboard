@@ -7,17 +7,22 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 final class TaskCsvService {
     private static final List<String> HEADER = List.of("title", "priority", "completed");
 
     void exportTasks(Path destination, List<Task> tasks) throws IOException {
+        String name = destination.getFileName().toString().toLowerCase(Locale.ROOT);
+        if (!name.endsWith(".csv") || Files.isSymbolicLink(destination)) {
+            throw new IOException("Choose a regular .csv file for the export.");
+        }
         List<String> lines = new ArrayList<>();
         lines.add(String.join(",", HEADER));
         for (Task task : tasks) {
             lines.add(csv(task.getTitle()) + "," + task.getPriority().name() + "," + task.isCompleted());
         }
-        Files.write(destination, lines, StandardCharsets.UTF_8);
+        TaskFiles.replace(destination, (String.join("\n", lines) + "\n").getBytes(StandardCharsets.UTF_8));
     }
 
     List<Task> importTasks(Path source) throws IOException {
@@ -32,18 +37,40 @@ final class TaskCsvService {
             int number = 1;
             while ((line = reader.readLine()) != null) {
                 number++;
-                List<String> columns = parseCsvLine(line, number);
+                int start = number;
+                StringBuilder record = new StringBuilder(line);
+                boolean quoted = openQuote(line, false);
+                while (quoted) {
+                    String continuation = reader.readLine();
+                    if (continuation == null) {
+                        throw invalidRow(start, "Missing closing quote.");
+                    }
+                    record.append('\n').append(continuation);
+                    number++;
+                    quoted = openQuote(continuation, true);
+                }
+                List<String> columns = parseCsvLine(record.toString(), start);
                 if (columns.size() != HEADER.size()) {
-                    throw invalidRow(number, "Expected three columns.");
+                    throw invalidRow(start, "Expected three columns.");
                 }
                 try {
                     tasks.add(Task.fromFields(columns.get(0), columns.get(1), columns.get(2)));
                 } catch (IllegalArgumentException exception) {
-                    throw invalidRow(number, exception.getMessage());
+                    throw invalidRow(start, exception.getMessage());
                 }
             }
         }
         return tasks;
+    }
+
+    // A doubled quote toggles twice and leaves the field open.
+    private boolean openQuote(String line, boolean open) {
+        for (int index = 0; index < line.length(); index++) {
+            if (line.charAt(index) == '"') {
+                open = !open;
+            }
+        }
+        return open;
     }
 
     private IllegalArgumentException invalidRow(int number, String reason) {

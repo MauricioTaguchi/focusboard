@@ -1,7 +1,8 @@
 package com.example.focusboard;
 
 import java.io.BufferedReader;
-import java.io.BufferedWriter;
+import java.io.ByteArrayInputStream;
+import java.io.InputStreamReader;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -9,7 +10,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.channels.FileChannel;
+import java.nio.channels.OverlappingFileLockException;
+import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -19,18 +23,25 @@ final class TaskRepository {
     private static final String FILE_NAME = "tasks.tsv";
 
     private final Path storagePath;
+    private byte[] lastRead;
 
     TaskRepository() {
         this(Path.of(System.getProperty("user.home"), APP_DIRECTORY, FILE_NAME));
     }
 
     TaskRepository(Path storagePath) {
-        this.storagePath = storagePath;
+        this.storagePath = storagePath.toAbsolutePath().normalize();
     }
 
     List<Task> load() throws IOException {
+        byte[] content = readFile();
+        if (content == null) {
+            lastRead = null;
+            return List.of();
+        }
         List<Task> tasks = new ArrayList<>();
-        try (BufferedReader reader = Files.newBufferedReader(storagePath, StandardCharsets.UTF_8)) {
+        try (var reader = new BufferedReader(new InputStreamReader(
+                new ByteArrayInputStream(content), StandardCharsets.UTF_8.newDecoder()))) {
             String line;
             int number = 0;
             while ((line = reader.readLine()) != null) {
@@ -44,30 +55,42 @@ final class TaskRepository {
                     throw new IOException("Invalid task on line " + number + " of " + storagePath, exception);
                 }
             }
-        } catch (NoSuchFileException missing) {
-            return List.of();
         }
+        lastRead = content;
         return tasks;
+    }
+
+    private byte[] readFile() throws IOException {
+        try {
+            return Files.readAllBytes(storagePath);
+        } catch (NoSuchFileException missing) {
+            return null;
+        }
     }
 
     void save(List<Task> tasks) throws IOException {
         Files.createDirectories(storagePath.getParent());
-        Path temporaryPath = storagePath.resolveSibling(storagePath.getFileName() + ".tmp");
-        try (BufferedWriter writer = Files.newBufferedWriter(temporaryPath, StandardCharsets.UTF_8)) {
-            for (Task task : tasks) {
-                writer.write(task.getPriority().name());
-                writer.write('\t');
-                writer.write(Boolean.toString(task.isCompleted()));
-                writer.write('\t');
-                writer.write(encode(task.getTitle()));
-                writer.newLine();
+        // Lock a separate file: the board itself is replaced on each save.
+        Path lockPath = storagePath.resolveSibling(storagePath.getFileName() + ".lock");
+        try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
+             var lock = channel.tryLock()) {
+            if (lock == null) {
+                throw new IOException("Another window is saving tasks. Please retry.");
             }
-        }
-        try {
-            Files.move(temporaryPath, storagePath,
-                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.nio.file.AtomicMoveNotSupportedException exception) {
-            Files.move(temporaryPath, storagePath, StandardCopyOption.REPLACE_EXISTING);
+            if (!Arrays.equals(lastRead, readFile())) {
+                throw new IOException("The saved list changed in another window. Export your edits and reopen the board.");
+            }
+            StringBuilder rows = new StringBuilder();
+            for (Task task : tasks) {
+                rows.append(task.getPriority().name()).append('\t')
+                        .append(task.isCompleted()).append('\t')
+                        .append(encode(task.getTitle())).append('\n');
+            }
+            byte[] content = rows.toString().getBytes(StandardCharsets.UTF_8);
+            TaskFiles.replace(storagePath, content);
+            lastRead = content;
+        } catch (OverlappingFileLockException busy) {
+            throw new IOException("Another window is saving tasks. Please retry.", busy);
         }
     }
 

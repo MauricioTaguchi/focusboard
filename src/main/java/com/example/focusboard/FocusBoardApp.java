@@ -12,7 +12,11 @@ import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -43,6 +47,8 @@ public class FocusBoardApp extends JFrame {
     private final TaskRepository repository = new TaskRepository();
     private final TaskCsvService csvService = new TaskCsvService();
     private final TaskTableModel tableModel = new TaskTableModel();
+    private final BoardSession session = new BoardSession(repository, tableModel);
+    private final JButton retrySave = new JButton("Retry save");
     private final JTable taskTable = new JTable(tableModel);
     private final JTextField titleField = new JTextField();
     private final JTextField searchField = new JTextField();
@@ -62,6 +68,8 @@ public class FocusBoardApp extends JFrame {
         tableModel.replaceTasks(repository.load());
         statusLabel.setText(tableModel.getTotalCount() == 0 ? "Add a task or import a CSV" : "Loaded saved tasks");
         refreshStats();
+        pack();
+        setLocationRelativeTo(null);
     }
 
     public static void main(String[] args) {
@@ -75,9 +83,14 @@ public class FocusBoardApp extends JFrame {
     }
 
     private void configureFrame() {
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                requestClose();
+            }
+        });
         setMinimumSize(new Dimension(920, 600));
-        setLocationRelativeTo(null);
     }
 
     private JPanel createContent() {
@@ -113,14 +126,19 @@ public class FocusBoardApp extends JFrame {
         JPanel main = new JPanel(new BorderLayout(16, 0));
         main.setOpaque(false);
 
-        main.add(createFormPanel(), BorderLayout.WEST);
+        JScrollPane sidebar = new JScrollPane(createFormPanel(),
+                JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        sidebar.setBorder(null);
+        sidebar.getVerticalScrollBar().setUnitIncrement(18);
+        sidebar.setPreferredSize(new Dimension(260, sidebar.getPreferredSize().height));
+        main.add(sidebar, BorderLayout.WEST);
         main.add(createTablePanel(), BorderLayout.CENTER);
         return main;
     }
 
     private JPanel createFormPanel() {
         JPanel form = new JPanel(new GridBagLayout());
-        form.setPreferredSize(new Dimension(260, 100));
+        titleField.setColumns(12);
         form.setBackground(SURFACE);
         form.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
@@ -130,7 +148,7 @@ public class FocusBoardApp extends JFrame {
         GridBagConstraints gbc = new GridBagConstraints();
         gbc.gridx = 0;
         gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.insets = new Insets(0, 0, 10, 0);
+        gbc.insets = new Insets(0, 0, 6, 0);
         gbc.weightx = 1;
 
         JLabel formTitle = new JLabel("New Task");
@@ -238,6 +256,7 @@ public class FocusBoardApp extends JFrame {
         taskTable.getColumnModel().getColumn(2).setPreferredWidth(110);
         taskTable.getColumnModel().getColumn(3).setPreferredWidth(110);
 
+        taskTable.setPreferredScrollableViewportSize(new Dimension(600, 370));
         JScrollPane scrollPane = new JScrollPane(taskTable);
         scrollPane.setBorder(BorderFactory.createLineBorder(BORDER));
         return scrollPane;
@@ -265,6 +284,13 @@ public class FocusBoardApp extends JFrame {
         gbc.weightx = 1;
         gbc.fill = GridBagConstraints.HORIZONTAL;
         stats.add(statusLabel, gbc);
+
+        gbc.gridx = 4;
+        gbc.weightx = 0;
+        gbc.insets = new Insets(0, 10, 0, 0);
+        retrySave.setVisible(false);
+        retrySave.addActionListener(event -> persistTasks("Saved locally"));
+        stats.add(retrySave, gbc);
 
         return stats;
     }
@@ -363,7 +389,7 @@ public class FocusBoardApp extends JFrame {
 
     private void clearCompletedTasks(ActionEvent event) {
         int removed = tableModel.clearCompleted();
-        if (removed == 0) {
+        if (removed == 0 && !session.hasUnsavedChanges()) {
             statusLabel.setText("No completed tasks to clear");
         }
     }
@@ -386,16 +412,17 @@ public class FocusBoardApp extends JFrame {
         try {
             List<Task> imported = csvService.importTasks(chooser.getSelectedFile().toPath());
             int current = tableModel.getTotalCount();
-            if (current > 0) {
-                String prompt = "Replace the entire list, including hidden tasks?\n"
+            if (current > 0 || session.hasUnsavedChanges()) {
+                String prompt = "Replace all tasks, including hidden tasks and unsaved changes?\n"
                         + "Current list: " + current + "     CSV: " + imported.size();
                 if (JOptionPane.showConfirmDialog(this, prompt, "Replace tasks",
                         JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
                     return;
                 }
             }
-            repository.save(imported);
-            tableModel.replaceTasks(imported);
+            session.importTasks(imported);
+            retrySave.setVisible(false);
+            statusLabel.setToolTipText(null);
             statusLabel.setText(imported.size() + " tasks imported");
             refreshStats();
         } catch (IOException | IllegalArgumentException exception) {
@@ -410,8 +437,14 @@ public class FocusBoardApp extends JFrame {
             return;
         }
         try {
-            csvService.exportTasks(chooser.getSelectedFile().toPath(), tableModel.getAllTasks());
-            statusLabel.setText("Tasks exported");
+            Path destination = chooser.getSelectedFile().toPath();
+            if (Files.exists(destination) && JOptionPane.showConfirmDialog(this,
+                    "Replace " + destination.getFileName() + "?", "Replace CSV",
+                    JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) {
+                return;
+            }
+            csvService.exportTasks(destination, tableModel.getAllTasks());
+            statusLabel.setText(session.hasUnsavedChanges() ? "CSV exported. Local save pending" : "Tasks exported");
         } catch (IOException exception) {
             JOptionPane.showMessageDialog(this, exception.getMessage(), "Export failed", JOptionPane.ERROR_MESSAGE);
         }
@@ -429,11 +462,38 @@ public class FocusBoardApp extends JFrame {
 
     private void persistTasks(String successMessage) {
         try {
-            repository.save(tableModel.getAllTasks());
+            session.save();
+            statusLabel.setToolTipText(null);
             statusLabel.setText(successMessage);
         } catch (IOException exception) {
-            statusLabel.setText("Changes are not saved");
+            statusLabel.setToolTipText(exception.getMessage());
+            statusLabel.setText("Unsaved changes");
         }
+        retrySave.setVisible(session.hasUnsavedChanges());
+    }
+
+    private void requestClose() {
+        if (session.hasUnsavedChanges()) {
+            String[] choices = {"Keep editing", "Retry save", "Export CSV", "Discard and close"};
+            int choice = JOptionPane.showOptionDialog(this,
+                    "Changes have not been saved.\n" + statusLabel.getToolTipText(),
+                    "Unsaved changes", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                    null, choices, choices[0]);
+            if (choice == 1) {
+                persistTasks("Saved locally");
+                if (session.hasUnsavedChanges()) {
+                    JOptionPane.showMessageDialog(this, statusLabel.getToolTipText(), "Save failed",
+                            JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+            } else if (choice == 2) {
+                exportCsv(null);
+                return;
+            } else if (choice != 3) {
+                return;
+            }
+        }
+        dispose();
     }
 
     private void configureLookAndFeel() {
