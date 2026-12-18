@@ -21,9 +21,11 @@ Preparei um [exemplo de fechamento mensal](examples/fechamento.csv) com dados fi
 
 1. Clique em **Import CSV** e escolha `examples/fechamento.csv`. A lista terá duas tarefas abertas e uma concluída.
 2. Selecione **Active** e procure por `high`. A única tarefa visível será a conferência de dois depósitos de R$ 240.
-3. Marque **Done**. A tarefa sai da lista de pendências. Mude para **Completed** e limpe a busca para ver as duas tarefas concluídas.
+3. Marque **Done** ou dê um duplo clique no título. A tarefa sai da lista de pendências. Mesmo que a próxima linha ocupe o mesmo lugar, um duplo clique na caixa altera só a tarefa original. Mude para **Completed** e limpe a busca para ver as duas tarefas concluídas.
 
-Os contadores no rodapé consideram a lista completa. Se houver tarefas ocultas por uma busca ou filtro, **Export CSV** pergunta se você quer salvar só as visíveis ou a lista toda. O botão **Clear Completed** também remove todas as concluídas, mesmo com a busca ativa.
+Os contadores no rodapé consideram a lista completa. Se houver tarefas ocultas por uma busca ou filtro, **Export CSV** pergunta se você quer salvar só as visíveis ou a lista toda.
+
+**Clear Completed** mostra o total de tarefas concluídas e avisa quantas estão ocultas. **Remove** exclui todas as concluídas, inclusive as que estão fora da tela. **Cancel** mantém a lista como está e vem selecionado por padrão.
 
 ## Onde ficam os dados
 
@@ -41,10 +43,16 @@ A exportação exige um arquivo com extensão `.csv` e pede confirmação para s
 
 Salve em UTF-8, com vírgula como separador e o cabeçalho `title,priority,completed`. Use `LOW`, `MEDIUM` ou `HIGH` para a prioridade e `true` ou `false` para a conclusão. Coloque títulos com vírgulas ou quebras de linha entre aspas duplas e duplique as aspas que fazem parte do texto.
 
-O [leitor de CSV](src/main/java/com/example/focusboard/TaskCsvService.java) valida todas as linhas antes de substituir a lista. Se a coluna `completed` contiver `sim`, por exemplo, o aplicativo interrompe a importação e indica a linha a corrigir. Isso evita que uma tarefa concluída volte a aparecer como pendente por engano.
+O [leitor de CSV](src/main/java/com/example/focusboard/TaskCsvService.java) valida todas as linhas antes de substituir a lista. Se a coluna `completed` contiver `sim`, por exemplo, o aplicativo interrompe a importação e indica a linha a corrigir. Títulos vazios ou com caracteres de controle como NUL e ESC também são recusados. Tabulações e quebras de linha dentro do título são aceitas. Antes de trocar o arquivo local, o aplicativo confere se consegue ler de volta cada título, prioridade e estado de conclusão.
 
 ## Testes
 
-Execute `mvn test` para conferir a importação, a gravação e as mudanças de estado da tabela. Os [testes](src/test/java/com/example/focusboard) usam arquivos temporários e dispensam interface gráfica. O relatório de cobertura fica em `target/site/jacoco/index.html`.
+Execute `mvn test` para conferir a importação, a gravação e as mudanças de estado da tabela. Os [testes](src/test/java/com/example/focusboard) usam arquivos temporários. Sem uma tela disponível, o Maven pula os testes de interface. Para executar a suíte completa em Linux com Xvfb e xauth, use o mesmo comando da integração contínua.
+
+```bash
+xvfb-run -a mvn -Djava.awt.headless=false clean verify
+```
+
+O [teste da interface](src/test/java/com/example/focusboard/FocusBoardAppTest.java) reproduz os cliques na tabela e verifica o que ficou gravado. O relatório de cobertura fica em `target/site/jacoco/index.html`.
 
 [Maurício Taguchi](https://github.com/MauricioTaguchi) · [LinkedIn](https://www.linkedin.com/in/mauriciotaguchi/) · [Licença MIT](LICENSE)

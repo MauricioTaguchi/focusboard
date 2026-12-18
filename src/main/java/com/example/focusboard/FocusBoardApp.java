@@ -17,6 +17,7 @@ import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.EventObject;
 import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -44,12 +45,21 @@ public class FocusBoardApp extends JFrame {
     private static final Color MUTED_TEXT = new Color(75, 85, 99);
     private static final Color PRIMARY = new Color(37, 99, 235);
 
-    private final TaskRepository repository = new TaskRepository();
     private final TaskCsvService csvService = new TaskCsvService();
     private final TaskTableModel tableModel = new TaskTableModel();
-    private final BoardSession session = new BoardSession(repository, tableModel);
+    private final BoardSession session;
     private final JButton retrySave = new JButton("Retry save");
-    private final JTable taskTable = new JTable(tableModel);
+    private final JTable taskTable = new JTable(tableModel) {
+        @Override
+        public boolean editCellAt(int row, int column, EventObject trigger) {
+            // Swing starts editing on mouse press, before the double-click listener runs.
+            // A filtered row may already have moved out from under the pointer.
+            if (trigger instanceof MouseEvent mouse && mouse.getClickCount() > 1) {
+                return false;
+            }
+            return super.editCellAt(row, column, trigger);
+        }
+    };
     private final JTextField titleField = new JTextField();
     private final JTextField searchField = new JTextField();
     private final JComboBox<Priority> priorityBox = new JComboBox<>(Priority.values());
@@ -60,7 +70,12 @@ public class FocusBoardApp extends JFrame {
     private final JLabel statusLabel = new JLabel("Ready");
 
     public FocusBoardApp() throws IOException {
+        this(new TaskRepository());
+    }
+
+    FocusBoardApp(TaskRepository repository) throws IOException {
         super("FocusBoard");
+        session = new BoardSession(repository, tableModel);
         configureLookAndFeel();
         configureFrame();
         setContentPane(createContent());
@@ -139,6 +154,7 @@ public class FocusBoardApp extends JFrame {
     private JPanel createFormPanel() {
         JPanel form = new JPanel(new GridBagLayout());
         titleField.setColumns(12);
+        titleField.getAccessibleContext().setAccessibleName("Task title");
         form.setBackground(SURFACE);
         form.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
@@ -229,10 +245,12 @@ public class FocusBoardApp extends JFrame {
         filterPanel.setOpaque(false);
 
         searchField.setPreferredSize(new Dimension(190, 30));
+        searchField.getAccessibleContext().setAccessibleName("Search tasks");
         searchField.setFont(new Font("Segoe UI", Font.PLAIN, 14));
         searchField.putClientProperty("JTextField.placeholderText", "Search tasks");
 
         filterBox.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+        filterBox.getAccessibleContext().setAccessibleName("Filter tasks");
 
         filterPanel.add(searchField);
         filterPanel.add(filterBox);
@@ -346,9 +364,13 @@ public class FocusBoardApp extends JFrame {
         taskTable.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent event) {
-                int selectedColumn = taskTable.getSelectedColumn();
-                if (event.getClickCount() == 2 && taskTable.getSelectedRow() >= 0 && selectedColumn != 0) {
-                    toggleSelectedTask(null);
+                if (event.getClickCount() != 2 || !SwingUtilities.isLeftMouseButton(event)) {
+                    return;
+                }
+                int row = taskTable.rowAtPoint(event.getPoint());
+                int column = taskTable.columnAtPoint(event.getPoint());
+                if (row >= 0 && column >= 0 && taskTable.convertColumnIndexToModel(column) != 0) {
+                    tableModel.toggleComplete(taskTable.convertRowIndexToModel(row));
                 }
             }
         });
@@ -365,14 +387,16 @@ public class FocusBoardApp extends JFrame {
     }
 
     private void addTask(ActionEvent event) {
-        String title = titleField.getText().trim();
-        if (title.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Please enter a task title.", "Missing Title", JOptionPane.WARNING_MESSAGE);
+        Priority priority = (Priority) priorityBox.getSelectedItem();
+        Task task;
+        try {
+            task = new Task(titleField.getText(), priority == null ? Priority.MEDIUM : priority);
+        } catch (IllegalArgumentException invalid) {
+            JOptionPane.showMessageDialog(this, invalid.getMessage(), "Invalid title", JOptionPane.WARNING_MESSAGE);
             return;
         }
 
-        Priority priority = (Priority) priorityBox.getSelectedItem();
-        tableModel.addTask(new Task(title, priority == null ? Priority.MEDIUM : priority));
+        tableModel.addTask(task);
         titleField.setText("");
         titleField.requestFocusInWindow();
     }
@@ -384,13 +408,27 @@ public class FocusBoardApp extends JFrame {
             return;
         }
 
-        tableModel.toggleComplete(row);
+        tableModel.toggleComplete(taskTable.convertRowIndexToModel(row));
     }
 
     private void clearCompletedTasks(ActionEvent event) {
-        int removed = tableModel.clearCompleted();
-        if (removed == 0 && !session.hasUnsavedChanges()) {
-            statusLabel.setText("No completed tasks to clear");
+        int total = tableModel.getCompletedCount();
+        if (total == 0) {
+            if (!session.hasUnsavedChanges()) {
+                statusLabel.setText("No completed tasks to clear");
+            }
+            return;
+        }
+        int hidden = total - tableModel.getVisibleCompletedCount();
+        String prompt = "Remove " + total + (total == 1 ? " completed task?" : " completed tasks?");
+        if (hidden > 0) {
+            prompt += "\nHidden by the current filter or search: " + hidden;
+        }
+        String[] choices = {"Remove", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(this, prompt, "Clear completed tasks",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, choices, choices[1]);
+        if (choice == 0) {
+            tableModel.clearCompleted();
         }
     }
 
@@ -401,7 +439,7 @@ public class FocusBoardApp extends JFrame {
             return;
         }
 
-        tableModel.deleteTask(row);
+        tableModel.deleteTask(taskTable.convertRowIndexToModel(row));
     }
 
     private void importCsv(ActionEvent event) {

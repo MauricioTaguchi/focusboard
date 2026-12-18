@@ -8,6 +8,7 @@ import javax.swing.table.AbstractTableModel;
 public final class TaskTableModel extends AbstractTableModel {
     private final String[] columns = {"Done", "Task", "Priority", "Status"};
     private final List<Task> tasks = new ArrayList<>();
+    private List<Task> visibleTasks = List.of();
     private FilterMode filter = FilterMode.ALL;
     private String searchQuery = "";
     private Runnable onTasksChanged = () -> {
@@ -15,7 +16,7 @@ public final class TaskTableModel extends AbstractTableModel {
 
     @Override
     public int getRowCount() {
-        return getVisibleTasks().size();
+        return visibleTasks.size();
     }
 
     @Override
@@ -40,7 +41,7 @@ public final class TaskTableModel extends AbstractTableModel {
 
     @Override
     public Object getValueAt(int rowIndex, int columnIndex) {
-        Task task = getVisibleTasks().get(rowIndex);
+        Task task = visibleTasks.get(rowIndex);
         return switch (columnIndex) {
             case 0 -> task.isCompleted();
             case 1 -> task.getTitle();
@@ -56,7 +57,7 @@ public final class TaskTableModel extends AbstractTableModel {
             return;
         }
 
-        setCompleted(rowIndex, getVisibleTasks().get(rowIndex), Boolean.TRUE.equals(value));
+        setCompleted(rowIndex, visibleTasks.get(rowIndex), Boolean.TRUE.equals(value));
     }
 
     private void setCompleted(int rowIndex, Task task, boolean completed) {
@@ -67,26 +68,27 @@ public final class TaskTableModel extends AbstractTableModel {
         if (matchesFilter(task)) {
             fireTableRowsUpdated(rowIndex, rowIndex);
         } else {
+            refreshVisibleTasks();
             fireTableRowsDeleted(rowIndex, rowIndex);
         }
         notifyTasksChanged();
     }
 
     public void addTask(Task task) {
-        tasks.add(task);
-        fireTableDataChanged();
+        tasks.add(task.copy());
+        refreshTable();
         notifyTasksChanged();
     }
 
     public void toggleComplete(int visibleRow) {
-        Task task = getVisibleTasks().get(visibleRow);
+        Task task = visibleTasks.get(visibleRow);
         setCompleted(visibleRow, task, !task.isCompleted());
     }
 
     public void deleteTask(int visibleRow) {
-        Task task = getVisibleTasks().get(visibleRow);
+        Task task = visibleTasks.get(visibleRow);
         tasks.remove(task);
-        fireTableDataChanged();
+        refreshTable();
         notifyTasksChanged();
     }
 
@@ -95,26 +97,33 @@ public final class TaskTableModel extends AbstractTableModel {
         tasks.removeIf(Task::isCompleted);
         int removed = originalSize - tasks.size();
         if (removed > 0) {
-            fireTableDataChanged();
+            refreshTable();
             notifyTasksChanged();
         }
         return removed;
     }
 
     public void replaceTasks(List<Task> newTasks) {
+        List<Task> replacements = newTasks.stream().map(Task::copy).toList();
         tasks.clear();
-        tasks.addAll(newTasks);
-        fireTableDataChanged();
+        tasks.addAll(replacements);
+        refreshTable();
     }
 
     public void setFilter(FilterMode filter) {
-        this.filter = filter == null ? FilterMode.ALL : filter;
-        fireTableDataChanged();
+        FilterMode next = filter == null ? FilterMode.ALL : filter;
+        if (this.filter != next) {
+            this.filter = next;
+            refreshTable();
+        }
     }
 
     public void setSearchQuery(String searchQuery) {
-        this.searchQuery = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.ENGLISH);
-        fireTableDataChanged();
+        String next = searchQuery == null ? "" : searchQuery.strip().toLowerCase(Locale.ENGLISH);
+        if (!this.searchQuery.equals(next)) {
+            this.searchQuery = next;
+            refreshTable();
+        }
     }
 
     public void setOnTasksChanged(Runnable onTasksChanged) {
@@ -127,21 +136,31 @@ public final class TaskTableModel extends AbstractTableModel {
     }
 
     public int getCompletedCount() {
-        int completed = 0;
-        for (Task task : tasks) {
-            if (task.isCompleted()) {
-                completed++;
-            }
-        }
-        return completed;
+        return (int) tasks.stream().filter(Task::isCompleted).count();
     }
 
+    int getVisibleCompletedCount() {
+        return (int) visibleTasks.stream().filter(Task::isCompleted).count();
+    }
+
+    // Callers can edit an exported snapshot without invalidating the table's filtered rows.
     public List<Task> getAllTasks() {
-        return new ArrayList<>(tasks);
+        List<Task> snapshot = new ArrayList<>(tasks.size());
+        tasks.forEach(task -> snapshot.add(task.copy()));
+        return snapshot;
     }
 
     List<Task> getVisibleTasks() {
-        return tasks.stream()
+        return visibleTasks.stream().map(Task::copy).toList();
+    }
+
+    private void refreshTable() {
+        refreshVisibleTasks();
+        fireTableDataChanged();
+    }
+
+    private void refreshVisibleTasks() {
+        visibleTasks = tasks.stream()
                 .filter(this::matchesFilter)
                 .filter(this::matchesSearch)
                 .toList();
@@ -158,7 +177,7 @@ public final class TaskTableModel extends AbstractTableModel {
             return true;
         }
         return task.getTitle().toLowerCase(Locale.ENGLISH).contains(searchQuery)
-                || task.getPriority().toString().toLowerCase(Locale.ENGLISH).contains(searchQuery);
+                || task.getPriority().name().toLowerCase(Locale.ENGLISH).contains(searchQuery);
     }
 
     private void notifyTasksChanged() {

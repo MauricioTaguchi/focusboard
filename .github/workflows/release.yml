@@ -18,7 +18,8 @@ jobs:
           distribution: temurin
           java-version: "17"
           cache: maven
-      - run: mvn --batch-mode verify
+      - name: Verify storage, filters and Swing interactions
+        run: xvfb-run -a mvn --batch-mode -Djava.awt.headless=false verify
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: target/focusboard-*.jar
