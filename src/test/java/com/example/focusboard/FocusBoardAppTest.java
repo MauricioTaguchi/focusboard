@@ -17,10 +17,12 @@ import java.util.stream.Stream;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
+import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.plaf.basic.BasicHTML;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,6 +98,22 @@ class FocusBoardAppTest {
         });
         assertThat(new TaskRepository(board).load()).extracting(Task::isCompleted)
                 .containsExactly(true, false, false);
+    }
+
+    @Test
+    void titlesThatLookLikeMarkupAreDisplayedAsPlainText() throws Exception {
+        String title = "<html><b>Check deposits</b></html>";
+        SwingUtilities.invokeAndWait(() -> {
+            JTextField input = text("Task title");
+            input.setText(title);
+            input.postActionEvent();
+            int row = table.getRowCount() - 1;
+            int column = table.convertColumnIndexToView(1);
+            JLabel label = (JLabel) table.prepareRenderer(table.getCellRenderer(row, column), row, column);
+            assertThat(label.getText()).isEqualTo(title);
+            assertThat(label.getClientProperty(BasicHTML.propertyKey)).isNull();
+        });
+        assertThat(new TaskRepository(board).load().get(3).getTitle()).isEqualTo(title);
     }
 
     @Test

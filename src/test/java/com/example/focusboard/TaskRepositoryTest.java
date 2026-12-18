@@ -48,7 +48,7 @@ class TaskRepositoryTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "HIGH\tmaybe\tVGFzaw==", "HIGH\ttrue", "HIGH\ttrue\t!", "HIGH\ttrue\t_w=="
+            "HIGH\tmaybe\tVGFzaw==", "HIGH\ttrue", "HIGH\ttrue\t!", "HIGH\ttrue\t_w==", "\t\t", " \t \t "
     })
     void refusesToLoadOnlyTheValidPartOfADamagedFile(String invalidLine) throws Exception {
         Path file = directory.resolve("tasks.tsv");
