@@ -3,3 +3,5 @@ target/
 .vscode/
 *.iml
 *.log
+.focusboard/
+focusboard-tasks.csv

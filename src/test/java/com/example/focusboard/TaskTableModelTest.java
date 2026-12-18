@@ -1,6 +1,10 @@
 package com.example.focusboard;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
 
 import javax.swing.event.TableModelEvent;
 import java.util.ArrayList;
@@ -63,5 +67,24 @@ class TaskTableModelTest {
         assertThat(model.getTotalCount()).isEqualTo(2);
         model.setFilter(FilterMode.COMPLETED);
         assertThat(model.getValueAt(0, 1)).isEqualTo("First");
+    }
+
+    @Test
+    void filteredExportKeepsHiddenTitlesOutOfTheFile(@TempDir Path folder)
+            throws IOException {
+        TaskTableModel model = new TaskTableModel();
+        model.addTask(new Task("Relatório público", Priority.HIGH));
+        model.addTask(new Task("Relatório interno", Priority.HIGH));
+        model.addTask(new Task("Recibo pessoal", Priority.LOW));
+        model.toggleComplete(1);
+        model.setSearchQuery("relatório");
+        model.setFilter(FilterMode.ACTIVE);
+
+        TaskCsvService csv = new TaskCsvService();
+        var file = folder.resolve("entrega.csv");
+        csv.exportTasks(file, model.getVisibleTasks());
+
+        assertThat(csv.importTasks(file)).extracting(Task::getTitle).containsExactly("Relatório público");
+        assertThat(model.getAllTasks()).hasSize(3);
     }
 }
